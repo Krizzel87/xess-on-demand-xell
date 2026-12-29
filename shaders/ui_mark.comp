@@ -1,0 +1,81 @@
+// DLSS FG: which parts of the generated frames get the real frame's UI (src/fg/uikeep.rs).
+// Runs once per game frame, in three steps over 16x16 tiles:
+//   0  per tile: is it mostly UI, and did the UI in it change since the last game frame
+//   1  per tile: are all 3x3 tiles around it mostly UI (= the inside of a panel or list)
+//   2  tiles of such panels near a change: copy the finished frame's pixels, add them to the list
+#version 450
+#extension GL_EXT_shader_image_load_formatted : enable
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0) uniform sampler2D frame;   // the finished frame
+layout(set = 0, binding = 1) uniform sampler2D hudless; // the same without UI
+layout(set = 0, binding = 2) uniform sampler2D ui;      // HDR: the game's UI image (premultiplied)
+layout(set = 0, binding = 3, r32ui) uniform uimage2D last0; // last game frame: UI (HDR) / frame (SDR)
+layout(set = 0, binding = 4, r32ui) uniform uimage2D last1; // last game frame: hud-less (SDR)
+layout(set = 0, binding = 5) buffer Tiles { uint tile[]; };
+layout(set = 0, binding = 6) buffer List { uint n, one1, one2, pad; uint list[]; };
+layout(set = 0, binding = 7) uniform writeonly image2D keep;
+layout(push_constant) uniform Params { ivec2 size; ivec2 tiles; uint step; uint hdr; uint have_last; } pc;
+
+shared uint s_ui, s_changed, s_all, s_take;
+const float EPS = 6.0 / 255.0; // smaller changes are not worth it (slow fades)
+
+uint at(ivec2 t, uint part) { // outside the screen counts like the nearest tile inside
+    t = clamp(t, ivec2(0), pc.tiles - 1);
+    return tile[part * uint(pc.tiles.x * pc.tiles.y) + uint(t.y * pc.tiles.x + t.x)];
+}
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (pc.step == 1u) { // one invocation per tile
+        if (any(greaterThanEqual(p, pc.tiles))) return;
+        uint all_ui = 1u;
+        for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) all_ui &= at(p + ivec2(x, y), 0u);
+        tile[uint(pc.tiles.x * pc.tiles.y) + uint(p.y * pc.tiles.x + p.x)] = all_ui;
+        return;
+    }
+    ivec2 t = ivec2(gl_WorkGroupID.xy);
+    bool inside = all(lessThan(p, pc.size));
+    vec3 f = inside ? texelFetch(frame, p, 0).rgb : vec3(0), h = inside ? texelFetch(hudless, p, 0).rgb : vec3(0);
+    if (pc.step == 0u) {
+        if (gl_LocalInvocationIndex == 0u) { s_ui = 0u; s_changed = 0u; s_all = 0u; }
+        barrier();
+        if (inside) {
+            bool now, changed;
+            if (pc.hdr != 0u) {
+                vec4 u = texelFetch(ui, p, 0), o = unpackUnorm4x8(imageLoad(last0, p).x);
+                now = any(greaterThan(u, vec4(0)));
+                changed = any(greaterThan(abs(u - o), vec4(EPS)));
+                imageStore(last0, p, uvec4(packUnorm4x8(u)));
+            } else {
+                vec3 f0 = unpackUnorm4x8(imageLoad(last0, p).x).rgb, h0 = unpackUnorm4x8(imageLoad(last1, p).x).rgb;
+                vec3 df = f - f0, dh = h - h0;
+                now = any(greaterThan(abs(f - h), vec3(1.5 / 255.0)));
+                bool before = any(greaterThan(abs(f0 - h0), vec3(1.5 / 255.0)));
+                // see-through UI that stays the same changes with the scene behind it, only less
+                bvec3 more = greaterThan(abs(df), abs(dh) + EPS), against = greaterThan(-df * sign(dh), vec3(EPS));
+                changed = (now || before) && (any(more) || any(against));
+                imageStore(last0, p, uvec4(packUnorm4x8(vec4(f, 0))));
+                imageStore(last1, p, uvec4(packUnorm4x8(vec4(h, 0))));
+            }
+            atomicAdd(s_all, 1u);
+            if (now) atomicAdd(s_ui, 1u);
+            if (changed) atomicAdd(s_changed, 1u);
+        }
+        barrier();
+        if (gl_LocalInvocationIndex == 0u)
+            tile[uint(t.y * pc.tiles.x + t.x)] = (s_ui * 10u >= s_all * 6u ? 1u : 0u) | (pc.have_last != 0u && s_changed >= 2u ? 2u : 0u);
+        return;
+    }
+    if (gl_LocalInvocationIndex == 0u) {
+        uint inner = 0u, changed = 0u;
+        for (int y = -2; y <= 2; ++y) for (int x = -2; x <= 2; ++x) {
+            inner |= at(t + ivec2(x, y), 1u);
+            changed |= at(t + ivec2(x, y), 0u) & 2u;
+        }
+        s_take = inner != 0u && changed != 0u ? 1u + (at(t, 0u) & 1u) : 0u;
+        if (s_take != 0u) list[atomicAdd(n, 1u)] = uint(t.y) << 16 | uint(t.x);
+    }
+    barrier();
+    if (s_take == 0u || !inside) return;
+    bool here = s_take == 2u || (pc.hdr != 0u ? any(greaterThan(texelFetch(ui, p, 0), vec4(0))) : any(greaterThan(abs(f - h), vec3(1.5 / 255.0))));
+    imageStore(keep, p, vec4(f, here ? 1.0 : 0.0));
+}

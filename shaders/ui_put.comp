@@ -1,0 +1,15 @@
+// DLSS FG: puts the pixels ui_mark.comp kept onto a generated frame, one group per listed tile.
+#version 450
+#extension GL_EXT_shader_image_load_formatted : enable
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(set = 0, binding = 0) uniform sampler2D keep;
+layout(set = 0, binding = 1) uniform writeonly image2D image;
+layout(set = 0, binding = 2) readonly buffer List { uint n, one1, one2, pad; uint list[]; };
+layout(push_constant) uniform Params { ivec2 size; } pc;
+void main() {
+    uint t = list[gl_WorkGroupID.x];
+    ivec2 p = ivec2(t & 0xffffu, t >> 16) * 16 + ivec2(gl_LocalInvocationID.xy);
+    if (any(greaterThanEqual(p, pc.size))) return;
+    vec4 k = texelFetch(keep, p, 0);
+    if (k.a > 0.5) imageStore(image, p, vec4(k.rgb, 1));
+}

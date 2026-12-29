@@ -1,0 +1,41 @@
+# Changelog for the Nexus Mods page: one section per version, one line per entry, plain text.
+# .github/workflows/nexus.yml uploads the section of the released version.
+
+## 1.3.0
+New: Intel XeSS Frame Generation (XeSS FG) as a third choice in Settings > Graphics > Frame Generation. 2x on NVIDIA and AMD cards, 2x to 4x on Intel Arc.
+You can switch between DLSS FG, FSR FG and XeSS FG at any time, without a restart.
+XeSS FG has its own "XeLL Frame Limit" row in the menu.
+New (experimental): "XeSS FG Unlocker" switch for XeSS FG 3x to 6x on GeForce RTX cards. Off by default.
+Fixed: with DLSS FG on, lists in the settings left traces when scrolling.
+Fixed: with FSR FG on, the game could crash when the window size changed.
+Fixed: with FSR FG on, the game could freeze when its window was dragged to another screen.
+Fixed: with FSR FG on, the game could freeze while another program with FSR frame generation was running.
+Fixed: dlssg=0 in ens-fg.ini switched off all frame generation, not only DLSS FG.
+Fixed: a DLSS version older than the mod's, chosen with DLSS Swapper, was replaced again by the next update of this mod.
+More fixes are listed on GitHub.
+Thanks to Krizzel87, who wrote the XeSS Frame Generation part!
+
+## 1.2.5
+Fixed: on RTX 20 / 30 / 40 cards the game could crash at start-up, at random, also with the DLSS FG Unlocker switched off (since 1.2.3).
+After such a crash the mod switches the DLSS FG Unlocker off. If yours is off and you did not do that, set it to On again in Settings > Graphics and restart the game.
+Thanks to itasli for finding and fixing this!
+
+## 1.2.4
+Fixed: with DLSS FG on, the game froze for a moment when closing the map in your base with The Worst Map Mod installed.
+Frames before and after a camera jump are no longer blended (DLSS FG and FSR FG).
+Fixed: Reflex did not stay on after changing the resolution, VSync, HDR or frame generation type.
+Fixed: DLSS FG Unlocker could get limited to 2x when going quickly from 3x or higher back to 2x.
+Fixed: DLSS Preset "Auto" picked the RTX 20 / 30 preset on RTX 40 / 50 cards when DLSS FG was not available.
+Fixed: FSR FG stuttered again and again when video memory was full.
+Fixed: ens-fg.ini saved in another text encoding was ignored.
+ens-fg.log now explains more (why frame generation paused, long frames, other mods in the game) and no longer contains your Windows user name.
+
+## 1.2.3
+New (experimental): "DLSS FG Unlocker" switch in Settings > Graphics for GeForce RTX 20, 30 and 40 cards. Off by default, no restart needed.
+RTX 20 / 30: unlocks DLSS Frame Generation, 2x to 6x.
+RTX 40: unlocks 3x to 6x (2x works without it, as before).
+Tested on an RTX 3060 Ti at 2x to 6x. RTX 20 and RTX 40 are not tested yet, so feedback is welcome.
+If a mode above 2x does not work on your card, the mod goes back to 2x by itself.
+Uses MFG-Unlocker 1.8.1 by dashdogy, which is included. Nothing extra to install.
+Nothing changes on RTX 50, GTX, AMD and Intel cards.
+Thanks to Miuzarte for the integration and the RTX 30 testing!
